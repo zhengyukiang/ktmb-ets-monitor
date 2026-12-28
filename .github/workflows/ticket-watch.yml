@@ -1,0 +1,30 @@
+name: ticket-watch-fallback
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ticket-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run one fallback patrol window
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATE_GIST_ID: ${{ secrets.STATE_GIST_ID }}
+          STATE_GIST_TOKEN: ${{ secrets.STATE_GIST_TOKEN }}
+          ASSUME_OKU_BASELINE: "1"
+          CHECK_INTERVAL_SECONDS: "210"
+        run: python -u monitor.py --ci --max-runtime 240
