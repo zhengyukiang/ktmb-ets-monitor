@@ -1788,6 +1788,9 @@ def main() -> None:
     env_cfg = dict(os.environ)  # 云端用环境变量配置，本地 .env 优先
     env_cfg.update(file_cfg)
 
+    if args.ci and not state_sync.enabled():
+        print("❌ CI 兜底模式需要 STATE_GIST_ID / STATE_GIST_TOKEN，否则会用空状态运行。已退出。", flush=True)
+        return
     if args.ci and state_sync.enabled():
         age = state_sync.heartbeat_age()
         if age is not None and age < 720:
