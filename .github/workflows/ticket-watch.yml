@@ -26,5 +26,5 @@ jobs:
           STATE_GIST_ID: ${{ secrets.STATE_GIST_ID }}
           STATE_GIST_TOKEN: ${{ secrets.STATE_GIST_TOKEN }}
           ASSUME_OKU_BASELINE: "1"
-          CHECK_INTERVAL_SECONDS: "210"
+          CHECK_INTERVAL_SECONDS: "68"
         run: python -u monitor.py --ci --max-runtime 240
