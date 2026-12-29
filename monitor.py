@@ -1806,7 +1806,11 @@ def main() -> None:
             print("☁️ 已从 Gist 恢复 watchlist.json", flush=True)
     deadline = (time.time() + args.max_runtime) if args.max_runtime else None
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    interval = max(60, int(os.getenv("CHECK_INTERVAL_SECONDS", "210").strip() or "210"))
+    raw_interval = int(os.getenv("CHECK_INTERVAL_SECONDS", "68").strip() or "68")
+    # 自动将旧版 Blueprint 默认注入的 210 秒平滑升级为 68 秒黄金安全档（约 1 分钟级）
+    if raw_interval == 210:
+        raw_interval = 68
+    interval = max(55, raw_interval)
     ktmb_cookie = os.getenv("KTMB_COOKIE", "").strip()
     assume_oku_baseline = os.getenv("ASSUME_OKU_BASELINE", "1").strip().lower() in ("1", "true", "yes")
 
@@ -1984,14 +1988,18 @@ def main() -> None:
                 print(f"     ❌ 网络异常: {exc}", flush=True)
 
             if idx < len(grouped_routes) - 1:
-                time.sleep(3)
+                time.sleep(random.uniform(2.5, 4.5))
 
         if args.once:
             break
 
-        backoff_mult = min(3.0, 1.0 + (0.3 * consecutive_errors))
-        jitter = random.uniform(-20, 30)
-        sleep_sec = max(60, int(interval * backoff_mult + jitter))
+        # 智能动态防封间隔：
+        # 1~4 条路线保持 ~68s (抖动后 60~83s，约 1 分钟一刷)；若路线超过 4 条，每多 1 条自动 +12s，确保总请求速率绝不触发风控
+        extra_route_pad = max(0, len(grouped_routes) - 4) * 12
+        effective_base = interval + extra_route_pad
+        backoff_mult = min(3.5, 1.0 + (0.4 * consecutive_errors))
+        jitter = random.uniform(-8, 15)
+        sleep_sec = max(55, int(effective_base * backoff_mult + jitter))
         print(f"💤 本轮巡检完成，下次将在 {sleep_sec} 秒后进行...", flush=True)
         wait_for = min(sleep_sec, max(1.0, deadline - time.time())) if deadline else sleep_sec
         wake_event.wait(timeout=wait_for)
