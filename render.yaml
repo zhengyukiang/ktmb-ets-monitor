@@ -16,4 +16,4 @@ services:
       - key: ASSUME_OKU_BASELINE
         value: "1"
       - key: CHECK_INTERVAL_SECONDS
-        value: "210"
+        value: "68"
