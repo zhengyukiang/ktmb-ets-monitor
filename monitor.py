@@ -30,10 +30,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 import state_sync
-from i18n import tr_text
+from i18n import SUPPORTED_LANGS, tr_text
 from ktmb_client import KITS_BASE_URL, KitsQueryError, KitsStation, KtmbClient, TrainOption
 
 BASE_DIR = Path(__file__).resolve().parent
+BUILD_TAG = "2026-12-30-ack-buttons-4lang"
 ENV_PATH = BASE_DIR / ".env"
 WATCHLIST_PATH = BASE_DIR / "watchlist.json"
 
@@ -114,7 +115,7 @@ class WatchlistStore:
                             chat_id=str(cid),
                             name=str(u.get("name", "用户")),
                             username=str(u.get("username", "")),
-                            lang=str(u.get("lang", "zh")) if u.get("lang") in ("zh", "en") else "zh",
+                            lang=str(u.get("lang", "zh")) if u.get("lang") in SUPPORTED_LANGS else "zh",
                             lang_chosen=bool(u.get("lang_chosen", True)),
                             paused=bool(u.get("paused", False)),
                             approved=bool(u.get("approved", True)),
@@ -239,12 +240,12 @@ class WatchlistStore:
 
     def get_lang(self, chat_id: str) -> str:
         u = self.users.get(chat_id)
-        return u.lang if (u and u.lang in ("zh", "en")) else "zh"
+        return u.lang if (u and u.lang in SUPPORTED_LANGS) else "zh"
 
     def set_lang(self, chat_id: str, lang: str) -> None:
         with self.lock:
             if chat_id in self.users:
-                self.users[chat_id].lang = "en" if lang == "en" else "zh"
+                self.users[chat_id].lang = lang if lang in SUPPORTED_LANGS else "zh"
                 self.users[chat_id].lang_chosen = True
         self.save()
 
@@ -262,7 +263,15 @@ class WatchlistStore:
                 is_new = True
                 approved_default = True if (is_adm or self.access_mode == "open") else False
                 # 根据 Telegram 客户端语言智能预设初始语言，且标记 lang_chosen=False 以便首次弹出双语选择卡
-                init_lang = "zh" if tg_lang_code.lower().startswith("zh") else ("en" if tg_lang_code else "zh")
+                _code = tg_lang_code.lower()
+                if _code.startswith("zh"):
+                    init_lang = "zh"
+                elif _code.startswith("ms"):
+                    init_lang = "ms"
+                elif _code.startswith("ja"):
+                    init_lang = "ja"
+                else:
+                    init_lang = "en" if _code else "zh"
                 self.users[chat_id] = UserProfile(
                     chat_id=chat_id,
                     name=name or "User",
@@ -382,6 +391,27 @@ class WatchlistStore:
         )
         return t1, t2
 
+    def set_task_enabled(self, owner_chat_id: str, task_id: int, enabled: bool) -> Tuple[Optional[WatchTask], bool]:
+        """设置任务启用/暂停。返回 (task, changed)。
+        - 暂停时清空通知签名，之后恢复会立即按最新状态重新通报；
+        - 对已经在监控中的任务点「继续监控」，只重置 30 分钟提醒冷却，不会立刻重复轰炸。"""
+        target = None
+        changed = False
+        with self.lock:
+            for t in self.tasks:
+                if t.id == task_id and t.owner_chat_id == owner_chat_id:
+                    changed = (t.enabled != enabled)
+                    t.enabled = enabled
+                    if changed and not enabled:
+                        t.last_notified_sig = ""
+                    elif not changed and enabled:
+                        t.last_notified_ts = time.time()
+                    target = t
+                    break
+        if target:
+            self.save()
+        return target, changed
+
     def toggle_task(self, owner_chat_id: str, task_id: int) -> Optional[WatchTask]:
         target = None
         with self.lock:
@@ -472,7 +502,8 @@ def normalize_date_input(raw: str) -> Optional[str]:
 
 def parse_time_range_input(raw: str) -> Optional[Tuple[str, str]]:
     s = raw.strip().lower().replace("：", ":")
-    if s in ("all", "any", "*", "all day", "anytime", "全天", "不限", "00:00-23:59"):
+    if s in ("all", "any", "*", "all day", "anytime", "全天", "不限", "00:00-23:59",
+             "semua", "sepanjang hari", "bila-bila masa", "終日", "全日", "いつでも"):
         return ("00:00", "23:59")
 
     def fmt_hm(h_str: str, m_str: str) -> Optional[str]:
@@ -728,8 +759,12 @@ class TelegramBotController:
             "inline_keyboard": [
                 [
                     {"text": "🇨🇳 华语版 (中文)", "callback_data": "setlang:zh"},
-                    {"text": "🇬🇧 English Version", "callback_data": "setlang:en"},
-                ]
+                    {"text": "🇬🇧 English", "callback_data": "setlang:en"},
+                ],
+                [
+                    {"text": "🇲🇾 Bahasa Malaysia", "callback_data": "setlang:ms"},
+                    {"text": "🇯🇵 日本語", "callback_data": "setlang:ja"},
+                ],
             ]
         }
 
@@ -757,7 +792,7 @@ class TelegramBotController:
                 {"text": tr_text(lang, "btn_resume"), "callback_data": "cmd:resume"},
             ],
             [
-                {"text": tr_text(lang, "btn_lang_toggle"), "callback_data": "cmd:toggle_lang"},
+                {"text": tr_text(lang, "btn_lang_toggle"), "callback_data": "cmd:lang"},
             ],
         ]
         if self.store.is_admin(chat_id):
@@ -815,6 +850,19 @@ class TelegramBotController:
             ]
         }
 
+    def alert_keyboard(self, chat_id: str, task_id: int, include_ack: bool = True) -> Dict[str, Any]:
+        """通报消息下方的操作按钮：OK/知道了(暂停监控) · 继续监控 · 删除任务。"""
+        lang = self.store.get_lang(chat_id)
+        rows: List[List[Dict[str, str]]] = []
+        if include_ack:
+            rows.append([{"text": tr_text(lang, "alert_btn_ack"), "callback_data": f"ack:{task_id}"}])
+        rows.append([
+            {"text": tr_text(lang, "alert_btn_continue"), "callback_data": f"resume_task:{task_id}"},
+            {"text": tr_text(lang, "alert_btn_delete"), "callback_data": f"del_alert:{task_id}"},
+        ])
+        rows.append([{"text": tr_text(lang, "btn_back_menu"), "callback_data": "cmd:menu"}])
+        return {"inline_keyboard": rows}
+
     def send_menu(self, chat_id: str) -> None:
         lang = self.store.get_lang(chat_id)
         user = self.store.users.get(chat_id)
@@ -822,7 +870,7 @@ class TelegramBotController:
         active_cnt = sum(1 for t in tasks if t.enabled)
         is_paused = user.paused if user else False
         role_badge = " 👑" if self.store.is_admin(chat_id) else ""
-        welcome_name = user.name if user else ("User" if lang == "en" else "朋友")
+        welcome_name = user.name if user else ("朋友" if lang == "zh" else "User")
 
         status_val = (
             tr_text(lang, "menu_status_paused")
@@ -870,7 +918,7 @@ class TelegramBotController:
             else direct_link
         )
 
-        if lang == "en":
+        if lang != "zh":
             mode_desc = (
                 "🔓 <b>Open Mode</b> (Friends can tap Start and use immediately)"
                 if self.store.access_mode == "open"
@@ -911,14 +959,14 @@ class TelegramBotController:
 
         for cid, u in self.store.users.items():
             u_tasks = self.store.list_user_tasks(cid)
-            lang_tag = "EN" if u.lang == "en" else "华语"
-            adm_tag = (" [👑You]" if lang == "en" else " [👑你自己]") if cid == self.store.admin_chat_id else ""
-            st_tag = ("🚫Blocked" if u.blocked else "✅OK") if lang == "en" else ("🚫已禁用" if u.blocked else "✅正常")
+            lang_tag = {"en": "EN", "ms": "BM", "ja": "JA"}.get(u.lang, "华语")
+            adm_tag = (" [👑You]" if lang != "zh" else " [👑你自己]") if cid == self.store.admin_chat_id else ""
+            st_tag = ("🚫Blocked" if u.blocked else "✅OK") if lang != "zh" else ("🚫已禁用" if u.blocked else "✅正常")
             lines.append(f"• <b>{u.display_label()}</b>{adm_tag} [{lang_tag}] — {st_tag} | Tasks: {len(u_tasks)}")
             if cid != self.store.admin_chat_id:
                 btn_txt = (
                     (f"✅ Unblock {u.name}" if u.blocked else f"🚫 Block {u.name}")
-                    if lang == "en"
+                    if lang != "zh"
                     else (f"✅ 解封 {u.name}" if u.blocked else f"🚫 禁用 {u.name}")
                 )
                 kb_rows.append([{"text": btn_txt, "callback_data": f"adm:block:{cid}"}])
@@ -1393,11 +1441,7 @@ class TelegramBotController:
             self.send_message(tr_text(chosen, "lang_switched"), chat_id=chat_id)
             self.send_menu(chat_id)
         elif data == "cmd:toggle_lang":
-            cur = self.store.get_lang(chat_id)
-            new_lang = "en" if cur == "zh" else "zh"
-            self.store.set_lang(chat_id, new_lang)
-            self.send_message(tr_text(new_lang, "lang_switched"), chat_id=chat_id)
-            self.send_menu(chat_id)
+            self.send_language_picker(chat_id)
         elif data == "cmd:lang":
             self.send_language_picker(chat_id)
         elif data == "cmd:menu":
@@ -1488,6 +1532,45 @@ class TelegramBotController:
                 self.wake_event.set()
             else:
                 self.send_message(tr_text(lang, "task_not_found", id=tid), chat_id=chat_id)
+        elif data.startswith(("ack:", "resume_task:", "del_alert:")):
+            lang = self.store.get_lang(chat_id)
+            action, tid_s = data.split(":", 1)
+            try:
+                tid = int(tid_s)
+            except ValueError:
+                return
+            if action == "ack":
+                # OK, noted：暂停这个任务的监控（不影响该用户的其他任务）
+                t, _ = self.store.set_task_enabled(chat_id, tid, False)
+                if t:
+                    self.send_message(
+                        tr_text(lang, "ack_paused_msg", id=t.id, orig=t.origin, dest=t.destination),
+                        chat_id=chat_id,
+                        reply_markup=self.alert_keyboard(chat_id, t.id, include_ack=False),
+                    )
+                else:
+                    self.send_message(tr_text(lang, "task_not_found", id=tid), chat_id=chat_id)
+            elif action == "resume_task":
+                t, _ = self.store.set_task_enabled(chat_id, tid, True)
+                if t:
+                    self.wake_event.set()
+                    self.send_message(
+                        tr_text(lang, "task_resumed_msg", id=t.id, orig=t.origin, dest=t.destination),
+                        chat_id=chat_id,
+                        reply_markup=self.alert_keyboard(chat_id, t.id),
+                    )
+                else:
+                    self.send_message(tr_text(lang, "task_not_found", id=tid), chat_id=chat_id)
+            else:  # del_alert
+                removed = self.store.remove_task(chat_id, tid)
+                if removed:
+                    self.send_message(
+                        tr_text(lang, "task_deleted", id=removed.id, orig=removed.origin, dest=removed.destination),
+                        chat_id=chat_id,
+                        reply_markup=self.main_menu_keyboard(chat_id),
+                    )
+                else:
+                    self.send_message(tr_text(lang, "task_not_found", id=tid), chat_id=chat_id)
         elif data.startswith("xfer_keep:"):
             lang = self.store.get_lang(chat_id)
             tid = int(data.split(":", 1)[1])
@@ -1516,13 +1599,15 @@ class TelegramBotController:
             elif cmd in ("/lang", "/language"):
                 self.sessions.pop(chat_id, None)
                 a = arg.strip().lower()
-                if a in ("en", "english"):
-                    self.store.set_lang(chat_id, "en")
-                    self.send_message(tr_text("en", "lang_switched"), chat_id=chat_id)
-                    self.send_menu(chat_id)
-                elif a in ("zh", "cn", "chinese", "华语", "中文"):
-                    self.store.set_lang(chat_id, "zh")
-                    self.send_message(tr_text("zh", "lang_switched"), chat_id=chat_id)
+                alias = {
+                    "en": "en", "english": "en",
+                    "zh": "zh", "cn": "zh", "chinese": "zh", "华语": "zh", "中文": "zh",
+                    "ms": "ms", "my": "ms", "bm": "ms", "malay": "ms", "melayu": "ms", "bahasa": "ms",
+                    "ja": "ja", "jp": "ja", "japanese": "ja", "日本語": "ja", "日语": "ja",
+                }.get(a)
+                if alias:
+                    self.store.set_lang(chat_id, alias)
+                    self.send_message(tr_text(alias, "lang_switched"), chat_id=chat_id)
                     self.send_menu(chat_id)
                 else:
                     self.send_language_picker(chat_id)
@@ -1864,7 +1949,7 @@ def main() -> None:
             break
         wake_event.clear()
         if not args.ci:
-            state_sync.heartbeat("primary")
+            state_sync.heartbeat(f"primary {BUILD_TAG}")
         active_tasks = store.list_all_active_tasks()
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -1943,7 +2028,7 @@ def main() -> None:
                                 bot.send_message(
                                     new_sched_html,
                                     chat_id=task.owner_chat_id,
-                                    reply_markup=bot.main_menu_keyboard(task.owner_chat_id),
+                                    reply_markup=bot.alert_keyboard(task.owner_chat_id, task.id),
                                 )
 
                     newly_added_no_set = {tr.train_no for tr in newly_added_trains}
@@ -1968,7 +2053,7 @@ def main() -> None:
                                 if bot.send_message(
                                     alert_html,
                                     chat_id=task.owner_chat_id,
-                                    reply_markup=bot.main_menu_keyboard(task.owner_chat_id),
+                                    reply_markup=bot.alert_keyboard(task.owner_chat_id, task.id),
                                 ):
                                     print(f"     📨 已精准推送给 {u_name} ({u_lang.upper()})", flush=True)
                             task.last_notified_sig = sig

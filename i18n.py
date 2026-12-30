@@ -34,8 +34,8 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "▶️ Resume Alerts",
     },
     "btn_lang_toggle": {
-        "zh": "🌐 Language: 中文 / Switch to English",
-        "en": "🌐 Language: English / 切换华语版",
+        "zh": "🌐 Language / 语言 / Bahasa / 言語",
+        "en": "🌐 Language / 语言 / Bahasa / 言語",
     },
     "btn_admin": {
         "zh": "👑 朋友共享与权限管理 (管理员)",
@@ -90,8 +90,8 @@ STRINGS: Dict[str, Dict[str, str]] = {
 
     # 语言选择面板
     "lang_prompt": {
-        "zh": "🌐 <b>请选择你的界面与通知语言 / Please choose your language:</b>",
-        "en": "🌐 <b>Please choose your language / 请选择你的界面与通知语言:</b>",
+        "zh": "🌐 <b>Please choose your language / 请选择语言 / Pilih bahasa / 言語を選択してください:</b>",
+        "en": "🌐 <b>Please choose your language / 请选择语言 / Pilih bahasa / 言語を選択してください:</b>",
     },
     "lang_switched": {
         "zh": "✅ 已切换为<b>华语版</b>！",
@@ -402,6 +402,28 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "✅ Added Task <b>#{id}</b>: {orig} ➡️ {dest} ({date}, {tw}, ≥{seats} seat(s))",
     },
 
+    # 通报消息下方的操作按钮：知道了(暂停) / 继续监控 / 删除任务
+    "alert_btn_ack": {
+        "zh": "✅ 知道了 (暂停监控)",
+        "en": "✅ OK, noted (Pause monitoring)",
+    },
+    "alert_btn_continue": {
+        "zh": "▶️ 继续监控",
+        "en": "▶️ Continue monitoring",
+    },
+    "alert_btn_delete": {
+        "zh": "🗑 删除任务",
+        "en": "🗑 Delete task",
+    },
+    "ack_paused_msg": {
+        "zh": "✅ 收到！任务 <b>#{id}</b>（{orig} ➡️ {dest}）的监控已暂停，不会再重复提醒。想继续盯票或删除任务，点下方按钮：",
+        "en": "✅ Noted! Monitoring for task <b>#{id}</b> ({orig} ➡️ {dest}) is paused and you won't get repeat alerts. Tap below to continue monitoring or delete the task:",
+    },
+    "task_resumed_msg": {
+        "zh": "▶️ 已恢复任务 <b>#{id}</b>（{orig} ➡️ {dest}）的监控！",
+        "en": "▶️ Monitoring resumed for task <b>#{id}</b> ({orig} ➡️ {dest})!",
+    },
+
     # 权限与口令提示（双语同时展示，方便未知语言的新朋友）
     "invite_locked": {
         "zh": "🔒 本机器人开启了<b>朋友邀请口令保护</b> / <b>Invite Code Required</b>\n请联系主人获取口令并发送 / Send invite code:\n<code>/join 邀请口令</code>",
@@ -414,10 +436,22 @@ STRINGS: Dict[str, Dict[str, str]] = {
 }
 
 
+# 合并马来语 (ms) 与日语 (ja)
+from i18n_extra import JA as _JA  # noqa: E402
+from i18n_extra import MS as _MS  # noqa: E402
+
+for _k, _v in _MS.items():
+    STRINGS.setdefault(_k, {})["ms"] = _v
+for _k, _v in _JA.items():
+    STRINGS.setdefault(_k, {})["ja"] = _v
+
+SUPPORTED_LANGS = ("zh", "en", "ms", "ja")
+
+
 def tr_text(lang: str, key: str, **kwargs: object) -> str:
-    lang_code = "en" if lang == "en" else "zh"
+    lang_code = lang if lang in SUPPORTED_LANGS else "zh"
     entry = STRINGS.get(key, {})
-    template = entry.get(lang_code) or entry.get("zh") or key
+    template = entry.get(lang_code) or entry.get("en") or entry.get("zh") or key
     if kwargs:
         return template.format(**kwargs)
     return template
