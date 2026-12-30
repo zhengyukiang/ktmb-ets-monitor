@@ -1,5 +1,5 @@
 """
-KTMB ETS 多用户双语共享版余票待机监控与 Telegram 控制面板 (@ETSticket_bot / Ichika)
+KTMB ETS 多用户双语共享版余票待机监控与 Telegram 控制面板 (@ETSticket_bot / Shiori)
 
 特性：
 1. 中英双语自由切换 (华语版 & English)：每位用户独立保存语言偏好，新朋友首次进入可一键选语言，也可随时点按钮或发 /lang 切换。
@@ -34,7 +34,7 @@ from i18n import SUPPORTED_LANGS, tr_text
 from ktmb_client import KITS_BASE_URL, KitsQueryError, KitsStation, KtmbClient, TrainOption
 
 BASE_DIR = Path(__file__).resolve().parent
-BUILD_TAG = "2026-12-30-ack-buttons-4lang"
+BUILD_TAG = "2026-12-30-shiori-4lang-tips"
 ENV_PATH = BASE_DIR / ".env"
 WATCHLIST_PATH = BASE_DIR / "watchlist.json"
 
@@ -665,7 +665,7 @@ def detect_best_transfer_hub(origin: str, destination: str, depart_date: str) ->
 
 
 # ==========================================
-# Telegram 多用户双语交互控制器 (Ichika)
+# Telegram 多用户双语交互控制器 (Shiori)
 # ==========================================
 
 POPULAR_STATIONS = [

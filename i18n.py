@@ -1,5 +1,5 @@
 """
-中英双语文案字典 (Chinese & English i18n strings for Ichika KTMB ETS Bot)
+中英双语文案字典 (Chinese & English i18n strings for Shiori KTMB ETS Bot)
 每位用户拥有独立的 lang 设置 ('zh' | 'en')，互不影响。
 """
 
@@ -100,8 +100,8 @@ STRINGS: Dict[str, Dict[str, str]] = {
 
     # 主菜单正文
     "menu_title": {
-        "zh": "🚆 <b>Ichika - KTMB ETS 余票监控助手</b>",
-        "en": "🚆 <b>Ichika - KTMB ETS Ticket Alert Bot</b>",
+        "zh": "🚆 <b>Shiori - KTMB ETS 余票监控助手</b>",
+        "en": "🚆 <b>Shiori - KTMB ETS Ticket Alert Bot</b>",
     },
     "menu_user": {
         "zh": "👤 用户：<b>{name}</b>{badge}（独立空间，互不干扰）",
@@ -132,8 +132,8 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "  {icon} <b>#{id}</b> {orig} ➡️ {dest}\n      📅 <code>{date}</code> | 🕒 {tw} | 💺 ≥{seats} seat(s)",
     },
     "menu_tips": {
-        "zh": "💡 <b>小贴士：</b>\n• 点击下方按钮即可自由设置出发站、到达站、日期和时间段\n• 发现余票时只会推送到<b>你自己</b>的 Telegram 窗口\n• 发送 /lang 或点击语言按钮可随时切换 <b>华语 / English</b>",
-        "en": "💡 <b>Tips:</b>\n• Use the buttons below to set your departure, arrival, date & time window\n• Ticket alerts are sent privately to <b>your own</b> Telegram chat\n• Send /lang or tap the language button anytime to switch <b>English / 华语</b>",
+        "zh": "💡 <b>小贴士：</b>\n• 点击下方按钮即可自由设置出发站、到达站、日期和时间段\n• 发现余票时只会推送到<b>你自己</b>的 Telegram 窗口\n• 发送 /lang 或点击语言按钮可随时切换 <b>华语 / English / Bahasa Melayu / 日本語</b>",
+        "en": "💡 <b>Tips:</b>\n• Use the buttons below to set your departure, arrival, date & time window\n• Ticket alerts are sent privately to <b>your own</b> Telegram chat\n• Send /lang or tap the language button anytime to switch <b>English / 华语 / Bahasa Melayu / 日本語</b>",
     },
 
     # 任务列表管理 /list
