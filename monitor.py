@@ -34,7 +34,7 @@ from i18n import SUPPORTED_LANGS, tr_text
 from ktmb_client import KITS_BASE_URL, KitsQueryError, KitsStation, KtmbClient, TrainOption
 
 BASE_DIR = Path(__file__).resolve().parent
-BUILD_TAG = "2026-12-30-shiori-4lang-tips"
+BUILD_TAG = "2026-12-31-admin-view-tasks"
 ENV_PATH = BASE_DIR / ".env"
 WATCHLIST_PATH = BASE_DIR / "watchlist.json"
 
@@ -955,7 +955,10 @@ class TelegramBotController:
             ]
             mode_toggle_txt = "🔐 切换为「需口令加入」" if self.store.access_mode == "open" else "🔓 切换为「所有人直接可用」"
 
-        kb_rows: List[List[Dict[str, str]]] = [[{"text": mode_toggle_txt, "callback_data": "adm:toggle_mode"}]]
+        kb_rows: List[List[Dict[str, str]]] = [
+            [{"text": "📋 View All User Tasks" if lang != "zh" else "📋 查看所有用户任务详情", "callback_data": "adm:tasks"}],
+            [{"text": mode_toggle_txt, "callback_data": "adm:toggle_mode"}],
+        ]
 
         for cid, u in self.store.users.items():
             u_tasks = self.store.list_user_tasks(cid)
@@ -973,6 +976,38 @@ class TelegramBotController:
 
         kb_rows.append([{"text": tr_text(lang, "btn_back_menu"), "callback_data": "cmd:menu"}])
         self.send_message("\n".join(lines), chat_id=chat_id, reply_markup={"inline_keyboard": kb_rows})
+
+    def send_admin_tasks(self, chat_id: str) -> None:
+        """管理员只读查看所有用户的监控任务详情（出发/到达站、日期、时间段、票数、状态）。"""
+        if not self.store.is_admin(chat_id):
+            return
+        lang = self.store.get_lang(chat_id)
+        header = "📋 <b>All Users' Watch Tasks</b>" if lang != "zh" else "📋 <b>所有用户的监控任务详情</b>"
+        lines = [header, ""]
+        total_tasks = 0
+        for cid, u in self.store.users.items():
+            u_tasks = self.store.list_user_tasks(cid)
+            total_tasks += len(u_tasks)
+            u_state = (" ⏸[User Paused]" if lang != "zh" else " ⏸[用户已暂停]") if u.paused else ""
+            lines.append(f"👤 <b>{u.display_label()}</b>{u_state}")
+            if not u_tasks:
+                lines.append("   <i>(No tasks)</i>" if lang != "zh" else "   <i>（暂无任务）</i>")
+            else:
+                for t in u_tasks:
+                    icon = "✅" if t.enabled else "⏸"
+                    lines.append(
+                        f"   {icon} <b>#{t.id}</b> {t.origin} ➡️ {t.destination}\n"
+                        f"       📅 <code>{t.depart_date}</code> | 🕒 {t.time_window_str(lang)} | 💺 ≥{t.min_seats}"
+                    )
+            lines.append("")
+        lines.append(f"Total: {len(self.store.users)} users, {total_tasks} tasks" if lang != "zh" else f"总计：{len(self.store.users)} 位用户，{total_tasks} 个任务")
+        kb = {
+            "inline_keyboard": [
+                [{"text": "👑 Back to Admin Panel" if lang != "zh" else "👑 返回管理员面板", "callback_data": "cmd:admin"}],
+                [{"text": tr_text(lang, "btn_back_menu"), "callback_data": "cmd:menu"}],
+            ]
+        }
+        self.send_message("\n".join(lines), chat_id=chat_id, reply_markup=kb)
 
     def send_task_list_manager(self, chat_id: str) -> None:
         lang = self.store.get_lang(chat_id)
@@ -1450,6 +1485,9 @@ class TelegramBotController:
         elif data == "cmd:admin":
             self.sessions.pop(chat_id, None)
             self.send_admin_panel(chat_id)
+        elif data == "adm:tasks":
+            if self.store.is_admin(chat_id):
+                self.send_admin_tasks(chat_id)
         elif data == "adm:toggle_mode":
             if self.store.is_admin(chat_id):
                 self.store.access_mode = "code" if self.store.access_mode == "open" else "open"
@@ -1614,6 +1652,9 @@ class TelegramBotController:
             elif cmd == "/admin" and self.store.is_admin(chat_id):
                 self.sessions.pop(chat_id, None)
                 self.send_admin_panel(chat_id)
+            elif cmd == "/admin_tasks" and self.store.is_admin(chat_id):
+                self.sessions.pop(chat_id, None)
+                self.send_admin_tasks(chat_id)
             elif cmd == "/setcode" and self.store.is_admin(chat_id):
                 new_code = arg.strip()
                 if not new_code:

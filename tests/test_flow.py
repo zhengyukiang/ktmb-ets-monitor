@@ -112,11 +112,17 @@ check(raw["users"]["200"]["lang"] == "ms" and raw["users"]["300"]["lang"] == "ja
 store2 = monitor.WatchlistStore(tmp, {"TELEGRAM_CHAT_ID": "100"})
 check(store2.get_lang("300") == "ja", "reload keeps ja")
 
-# 9) admin panel renders for non-zh/en languages
+# 9) admin panel & admin view-all-tasks
 store.set_lang("100", "ja")
 sent.clear()
 bot.send_admin_panel("100")
 check(len(sent) == 1, "admin panel renders when admin language is ja")
+sent.clear()
+bot._handle_callback_data("100", "adm:tasks")
+check(len(sent) == 1 and "SEREMBAN" in sent[0][1] and "2027-02-10" in sent[0][1], "admin can view all users' task details")
+sent.clear()
+bot._handle_callback_data("300", "adm:tasks")
+check(len(sent) == 0, "non-admin cannot view all users' task details")
 
 print("\nFAILED: %d" % len(fails) if fails else "\nALL FLOW TESTS PASSED")
 sys.exit(1 if fails else 0)
